@@ -1,12 +1,12 @@
 # zproject
 
-**0.22.0**
+**0.25.0**
 
-Current release: **0.13.0**
+Current release: **0.21.1**
 
 Project management for the z-suite: projects with a WBS, milestones,
 dependencies, a critical-path schedule, baselines, resources and cost, a RAID
-log, reports and alerts, with a Gantt chart at its centre. Three programs from
+log, reports and alerts, with a Gantt chart at its center. Three programs from
 one repository (C++20, Qt 6):
 
 | Program | What it is |
@@ -24,7 +24,7 @@ Phase 1a (SPEC.md §24) is complete on the server, and 1b is under way:
 working calendars and holidays, and the **critical-path schedule**. Auto tasks'
 dates are computed and kept up to date on every change, and dry runs show
 what a change would move. It also serves history, the change feed, tokens, the
-audit log and backups, and an
+audit log, backups and project exports, and an
 MCP endpoint at `/mcp`, with scoped tokens, rate limits and a hash-chained
 audit log. `zproject-cli` covers all of it from Linux and macOS. The release
 workflow builds signed `.deb` and `.dmg` packages (see [Install](#install)).
@@ -48,14 +48,17 @@ the task table: day to quarter timescales, a today line, bars from the
 stored dates, summary brackets, milestone diamonds, progress and deadline
 flags, all readable by screen readers. View → Milestones (Ctrl + Shift + M)
 lists the project's milestones, or every project's (each in its project's
-colour), by date, with days to go or days late and missed deadlines; Enter opens one in the outline, and
+color), by date, with days to go or days late and missed deadlines; Enter opens one in the outline, and
 Show in Gantt on the timeline. View → Activity (Ctrl + Shift + A) lists
 what changed in the project, newest first, from the change feed the app
 already keeps: when, who ("This computer" for this device's token), which
 task, and what changed, filtered by who and by tasks or project details.
+File → Export… (Ctrl + Shift + E) saves a project as MS Project XML, an
+OpenDocument spreadsheet, CSV, zproject JSON or PDF; File → Print… (Ctrl + P)
+prints the task table with a Gantt chart beside it, paginated.
 The title bar shows the version.
 The project sidebar, the menus and the toolbar (View → Show Toolbar) use
-zproject's own icons (a folder per project with its RAG colour), drawn the
+zproject's own icons (a folder per project with its RAG color), drawn the
 same on every platform; on Linux the menu bar always stays in the window.
 **Help → Check for Updates…** installs new desktop releases after checking
 their minisign signature and SHA-256 (SPEC.md §21); it never touches
@@ -210,7 +213,9 @@ zproject-cli status
 `zproject-cli doctor` shows the config and TLS support. Run
 `zproject-cli --help` for the commands: projects, tasks, dependencies
 (`deps add PROJECT 4 "3FS+2d"`), calendars (`calendars import-holidays ID 2027`),
-tokens, audit and backup, with `--json` output throughout. Deletes are dry runs until you add
+schedule (`schedule show PROJECT`),
+exports (`export PROJECT --out-file plan.xml` for MS Project XML, `.csv`,
+`.ods` or `.json`), tokens, audit and backup, with `--json` output throughout. Deletes are dry runs until you add
 `--confirm ID`. To revoke a lost machine's token, run
 `zproject-cli token revoke <token-id>` (as owner) and check the result with
 `zproject-cli token list`.

@@ -3,6 +3,8 @@
 // the token stores, exit codes, projects and tasks, dry-run and confirm,
 // token creation that never prints to a terminal, and the API-version check.
 // Tokens are generated per run; nothing here is real.
+#include <QDir>
+#include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -302,6 +304,75 @@ class TestCli : public QObject {
     QVERIFY(r.err.contains(QStringLiteral("libsecret-tools")));
   }
 
+  // The details page's text fields (SPEC.md §7.10): set on create, changed
+  // and cleared on update, shown by `projects show`.
+  void projectDetailsText() {
+    auto run = [&](const QStringList& args) { return cliAs(owner_, QStringList{QStringLiteral("projects")} + args); };
+    Run r = run({QStringLiteral("--json"), QStringLiteral("create"), QStringLiteral("Loft"), QStringLiteral("--objectives"),
+                 QStringLiteral("A dry loft"), QStringLiteral("--scope"), QStringLiteral("Insulation\nBoarding"),
+                 QStringLiteral("--out-of-scope"), QStringLiteral("Windows"), QStringLiteral("--success-criteria"),
+                 QStringLiteral("Passes inspection")});
+    QVERIFY2(r.code == 0, qPrintable(r.err));
+    QJsonObject p = r.json().toObject();
+    const QString id = p.value(QStringLiteral("id")).toString();
+    QCOMPARE(p.value(QStringLiteral("objectives")).toString(), QStringLiteral("A dry loft"));
+    QCOMPARE(p.value(QStringLiteral("scope")).toString(), QStringLiteral("Insulation\nBoarding"));
+    QCOMPARE(p.value(QStringLiteral("outOfScope")).toString(), QStringLiteral("Windows"));
+    QCOMPARE(p.value(QStringLiteral("successCriteria")).toString(), QStringLiteral("Passes inspection"));
+
+    // A dry run changes nothing; then one field changes and another clears.
+    r = run({QStringLiteral("update"), id, QStringLiteral("--out-of-scope"), QStringLiteral("Windows, roof"),
+             QStringLiteral("--dry-run")});
+    QCOMPARE(r.code, 0);
+    QVERIFY(r.out.startsWith(QStringLiteral("Dry run")));
+    r = run({QStringLiteral("--json"), QStringLiteral("update"), id, QStringLiteral("--out-of-scope"),
+             QStringLiteral("Windows, roof"), QStringLiteral("--objectives="), QStringLiteral("--rev"), QStringLiteral("1")});
+    QVERIFY2(r.code == 0, qPrintable(r.err));
+    p = r.json().toObject();
+    QCOMPARE(p.value(QStringLiteral("outOfScope")).toString(), QStringLiteral("Windows, roof"));
+    QVERIFY(p.value(QStringLiteral("objectives")).toString().isEmpty());
+    QCOMPARE(p.value(QStringLiteral("scope")).toString(), QStringLiteral("Insulation\nBoarding"));  // untouched
+
+    // `show` lists them after the description, multi-line values indented.
+    r = run({QStringLiteral("show"), id});
+    QCOMPARE(r.code, 0);
+    QVERIFY(r.out.indexOf(QStringLiteral("description:")) < r.out.indexOf(QStringLiteral("scope:")));
+    QVERIFY(r.out.contains(QStringLiteral("outOfScope:      Windows, roof")));
+    QVERIFY(r.out.contains(QStringLiteral("successCriteria: Passes inspection")));
+    QVERIFY(r.out.contains(QStringLiteral("scope:           Insulation\n                 Boarding")));
+    // Sponsor, budget and color: set, then cleared with "" / none.
+    r = run({QStringLiteral("--json"), QStringLiteral("update"), id, QStringLiteral("--sponsor"), QStringLiteral("Jo"),
+             QStringLiteral("--budget"), QStringLiteral("12500.50"), QStringLiteral("--color"), QStringLiteral("#3A9D5D")});
+    QVERIFY2(r.code == 0, qPrintable(r.err));
+    p = r.json().toObject();
+    QCOMPARE(p.value(QStringLiteral("sponsor")).toString(), QStringLiteral("Jo"));
+    QCOMPARE(p.value(QStringLiteral("budget")).toDouble(), 12500.5);
+    QCOMPARE(p.value(QStringLiteral("color")).toString(), QStringLiteral("#3a9d5d"));
+    r = run({QStringLiteral("show"), id});
+    QVERIFY(r.out.contains(QStringLiteral("budget:          12500.5")));
+    QVERIFY(r.out.indexOf(QStringLiteral("sponsor:")) < r.out.indexOf(QStringLiteral("description:")));
+    r = run({QStringLiteral("--json"), QStringLiteral("update"), id, QStringLiteral("--sponsor="), QStringLiteral("--budget"),
+             QStringLiteral("none"), QStringLiteral("--color"), QStringLiteral("none")});
+    QVERIFY2(r.code == 0, qPrintable(r.err));
+    p = r.json().toObject();
+    QVERIFY(p.value(QStringLiteral("sponsor")).toString().isEmpty());
+    QVERIFY(p.value(QStringLiteral("budget")).isNull());
+    QVERIFY(p.value(QStringLiteral("color")).isNull() || p.value(QStringLiteral("color")).toString().isEmpty());
+    // Bad values are refused before anything is sent.
+    for (const QStringList& bad : {QStringList{QStringLiteral("--budget"), QStringLiteral("-5")},
+                                   QStringList{QStringLiteral("--budget"), QStringLiteral("lots")},
+                                   QStringList{QStringLiteral("--color"), QStringLiteral("green")},
+                                   QStringList{QStringLiteral("--color"), QStringLiteral("#12345")}}) {
+      r = run(QStringList{QStringLiteral("update"), id} + bad);
+      QCOMPARE(r.code, int(kExitUsage));
+    }
+    // Not an option of other commands.
+    QCOMPARE(cliAs(owner_, {QStringLiteral("tasks"), QStringLiteral("list"), id, QStringLiteral("--scope"),
+                            QStringLiteral("x")})
+                 .code,
+             int(kExitUsage));
+  }
+
   void projectsAndTasks() {
     const QString p = createProject(QStringLiteral("Garage"));
     Run r = cliAs(owner_, {QStringLiteral("projects"), QStringLiteral("list")});
@@ -468,6 +539,79 @@ class TestCli : public QObject {
   }
 
   // deps (scheduling plan S3): links by WBS code and the "3FS+2d" notation.
+  // export (SPEC.md §7.9): format from the flag or the extension, the
+  // default file name, never replacing a file it wasn't told to, stdout.
+  void exportProject() {
+    const QString p = createProject(QStringLiteral("Garden shed"));
+    addTask(p, QStringLiteral("Base"));
+    addTask(p, QStringLiteral("Walls"));
+    auto run = [&](const QStringList& args, CliIo i) {
+      i.env.insert(QStringLiteral("ZPROJECT_TOKEN"), owner_);
+      return cli(QStringList{QStringLiteral("export")} + args, i);
+    };
+    const QString dir = dir_->path() + QStringLiteral("/exports");
+    QVERIFY(QDir().mkpath(dir));
+
+    // The extension picks the format.
+    Run r = run({p, QStringLiteral("--out-file"), dir + QStringLiteral("/plan.ods")}, io());
+    QVERIFY2(r.code == 0, qPrintable(r.err));
+    QVERIFY(r.out.startsWith(QStringLiteral("Wrote ") + dir + QStringLiteral("/plan.ods (ods, ")));
+    QFile ods(dir + QStringLiteral("/plan.ods"));
+    QVERIFY(ods.open(QIODevice::ReadOnly));
+    QVERIFY(ods.readAll().startsWith("PK\x03\x04"));
+    r = run({p, QStringLiteral("--out-file"), dir + QStringLiteral("/plan.xml")}, io());
+    QCOMPARE(r.code, 0);
+    QFile xml(dir + QStringLiteral("/plan.xml"));
+    QVERIFY(xml.open(QIODevice::ReadOnly));
+    QVERIFY(xml.readAll().contains("<Title>Garden shed</Title>"));
+    // --format wins; an explicit path is replaced.
+    r = run({QStringLiteral("--json"), p, QStringLiteral("--format"), QStringLiteral("csv"), QStringLiteral("--out-file"),
+             dir + QStringLiteral("/plan.xml")},
+            io());
+    QCOMPARE(r.code, 0);
+    QCOMPARE(r.json().toObject().value(QStringLiteral("format")).toString(), QStringLiteral("csv"));
+    xml.close();
+    QVERIFY(xml.open(QIODevice::ReadOnly));
+    QVERIFY(xml.readAll().startsWith("WBS,Level,Title,"));
+
+    // No path: the project's name in the current directory, once.
+    const QString cwd = QDir::currentPath();
+    QDir::setCurrent(dir);
+    r = run({p, QStringLiteral("--format"), QStringLiteral("csv")}, io());
+    const Run again = run({p, QStringLiteral("--format"), QStringLiteral("csv")}, io());
+    QDir::setCurrent(cwd);
+    QVERIFY2(r.code == 0, qPrintable(r.err));
+    QVERIFY(QFileInfo::exists(dir + QStringLiteral("/Garden-shed.csv")));
+    QCOMPARE(again.code, int(kExitUsage));
+    QVERIFY(again.err.contains(QStringLiteral("Garden-shed.csv already exists")));
+
+    // --stdout: JSON by default; bytes through the raw writer when there is one.
+    r = run({p, QStringLiteral("--stdout")}, io());
+    QCOMPARE(r.code, 0);
+    QCOMPARE(r.json().toObject().value(QStringLiteral("tasks")).toArray().size(), 2);
+    QByteArray raw;
+    CliIo pipe = io();
+    pipe.writeStdout = [&raw](const QByteArray& b) {
+      raw += b;
+      return true;
+    };
+    QCOMPARE(run({p, QStringLiteral("--stdout"), QStringLiteral("--format"), QStringLiteral("ods")}, pipe).code, 0);
+    QVERIFY(raw.startsWith("PK\x03\x04"));
+    CliIo tty = io();
+    tty.stdoutIsTty = true;
+    QCOMPARE(run({p, QStringLiteral("--stdout"), QStringLiteral("--format"), QStringLiteral("ods")}, tty).code,
+             int(kExitUsage));
+
+    // Usage and server errors.
+    QCOMPARE(run({p, QStringLiteral("--format"), QStringLiteral("pdf")}, io()).code, int(kExitUsage));
+    QCOMPARE(run({p, QStringLiteral("--stdout"), QStringLiteral("--out-file"), QStringLiteral("x")}, io()).code,
+             int(kExitUsage));
+    QCOMPARE(run({QStringLiteral("nope")}, io()).code, int(kExitUsage));
+    r = run({QStringLiteral("ffffffffffffffffffff"), QStringLiteral("--stdout")}, io());
+    QCOMPARE(r.code, int(kExitError));
+    QVERIFY(r.err.contains(QStringLiteral("HTTP 404")));
+  }
+
   void deps() {
     const QString p = createProject(QStringLiteral("Kitchen"));
     const QString a = addTask(p, QStringLiteral("Survey"));     // 1

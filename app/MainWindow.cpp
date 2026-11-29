@@ -41,6 +41,7 @@
 #include "app/Icons.hpp"
 #include "app/OutlineModel.hpp"
 #include "app/OutlineView.hpp"
+#include "app/ExportActions.hpp"
 #include "app/ProjectActions.hpp"
 #include "app/Shortcuts.hpp"
 #include "app/SignInDialog.hpp"
@@ -80,7 +81,7 @@ QString formatWhen(const QDateTime& t) {
   return loc.toString(local, QLocale::ShortFormat);
 }
 
-// Sidebar order (SPEC.md §8.1): active, on hold, then done and cancelled.
+// Sidebar order (SPEC.md §8.1): active, on hold, then done and canceled.
 int statusRank(const QString& s) {
   if (s == QLatin1String("active")) return 0;
   if (s == QLatin1String("on_hold")) return 1;
@@ -138,6 +139,17 @@ MainWindow::MainWindow(Options options, QWidget* parent) : QMainWindow(parent), 
   connect(projectActions_, &ProjectActions::notice, this, [this](const QString& text, bool) {
     statusBar()->showMessage(text, 10000);
   });
+  exportActions_ = new ExportActions(this, [this] { return session_.get(); }, this);
+  connect(exportActions_, &ExportActions::notice, this, [this](const QString& text, bool error) {
+    statusBar()->showMessage(text, 10000);
+    if (!error) return;
+    // Window-modal but not blocking: the export has already finished.
+    auto* box = new QMessageBox(QMessageBox::Warning, tr("Export"), text, QMessageBox::Ok, this);
+    box->setObjectName(QStringLiteral("exportError"));
+    box->setAttribute(Qt::WA_DeleteOnClose);
+    box->open();
+  });
+  connect(exportActions_, &ExportActions::finished, this, [this] { updateEditActions(); });
   connect(projectActions_, &ProjectActions::saved, this, [this](const QString& id, bool created) {
     if (created) pendingSelect_ = id;
   });
@@ -419,6 +431,13 @@ void MainWindow::buildMenus() {
   QMenu* file = menuBar()->addMenu(tr("&File"));
   add(file, QStringLiteral("actionNewProject"), tr("&New Project…"), [this] { projectActions_->newProject(); });
   file->addSeparator();
+  // Exports and printing (SPEC.md §7.9): from the server's copy when it
+  // answers, else from this computer's.
+  add(file, QStringLiteral("actionExport"), tr("&Export…"), [this] { exportActions_->exportProject(currentProjectId()); });
+  add(file, QStringLiteral("actionExportPdf"), tr("Export as P&DF…"),
+      [this] { exportActions_->exportPdf(currentProjectId()); });
+  add(file, QStringLiteral("actionPrint"), tr("&Print…"), [this] { exportActions_->print(currentProjectId()); });
+  file->addSeparator();
   add(file, QStringLiteral("actionRefresh"), tr("&Refresh"), [this] {
     if (session_) session_->refresh();
   });
@@ -627,7 +646,7 @@ void MainWindow::applyAppearance() {
     action(QStringLiteral("actionZoomOut"))->setEnabled(settings_.zoomPercent > ViewZoom::kMinPercent);
 }
 
-// The app's own icons (app/Icons.hpp), redrawn in the theme's colours.
+// The app's own icons (app/Icons.hpp), redrawn in the theme's colors.
 void MainWindow::applyIcons(const ThemeColors& c) {
   using G = Icons::Glyph;
   const std::pair<const char*, G> glyphs[] = {
@@ -960,8 +979,8 @@ void MainWindow::reloadProjects() {
     }
   }
   showClosed_->setVisible(closed > 0);
-  showClosed_->setText(showClosed_->isChecked() ? tr("Hide done and cancelled (%1)").arg(closed)
-                                                : tr("Show done and cancelled (%1)").arg(closed));
+  showClosed_->setText(showClosed_->isChecked() ? tr("Hide done and canceled (%1)").arg(closed)
+                                                : tr("Show done and canceled (%1)").arg(closed));
   showClosed_->setAccessibleName(showClosed_->text());
   fillProjectTable(list);
   showProject(currentProjectId());
@@ -1014,6 +1033,10 @@ void MainWindow::updateEditActions() {
   enable("actionGantt", haveProject);
   enable("actionMilestones", haveProject);
   enable("actionActivity", haveProject);
+  const bool exporting = exportActions_ != nullptr && exportActions_->busy();
+  enable("actionExport", haveProject && !exporting);
+  enable("actionExportPdf", haveProject && !exporting);
+  enable("actionPrint", haveProject && !exporting);
   if (outlineButton_) outlineButton_->setEnabled(haveProject);
   const bool inOutline = stack_ && stack_->currentWidget() == outline_ && haveProject;
   const QString task = inOutline ? outline_->currentTaskId() : QString();
@@ -1123,7 +1146,7 @@ void MainWindow::showProject(const QString& id) {
     milestones_->setProject(id, name);
     QList<MilestoneSource> sources;
     if (milestones_->allProjects()) {
-      // The projects the sidebar shows: done and cancelled ones only when
+      // The projects the sidebar shows: done and canceled ones only when
       // they are shown there too.
       for (const QJsonObject& other : session_->cache()->projects()) {
         const QString oid = other.value(QStringLiteral("id")).toString();

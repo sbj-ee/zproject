@@ -7,11 +7,11 @@ documentation, minor for features) and adds an entry here. A PR dates its own
 heading. Releases are tagged `vX.Y.Z` and minisign-signed (SPEC.md §20,
 [docs/RELEASING.md](docs/RELEASING.md)). The first release is v0.4.0.
 
-## 0.22.0 — 2026-11-23
+## 0.25.0 — 2026-11-29
 
 Scheduling plan, PR S5: scheduling live on the server (plan §2.2, §2.3, §3;
 SPEC §5.1, §6, §7.2, §9.3, §9.4, §11, §17). This completes SPEC phase 1a on
-the server.
+the server. Stacked on 0.24.1.
 
 - **Live dates**: every write that can move dates reschedules the projects
   it touches in the same transaction, with S2's engine. That covers task
@@ -53,6 +53,140 @@ the server.
   - `schedule` in `tst_cli`.
   - Updated: GUI fixtures now place auto tasks with SNET (same dates), and
     history counts include the schedule's rows.
+
+## 0.24.1 — 2026-11-24
+
+American English throughout, in documents, comments and text the apps
+show. Stacked on 0.24.0.
+
+- **Spelling**: color, behavior, center, gray, honor, license, labeled,
+  modeled, canceled, initialized, authorized, minimized and programs, in
+  README, SPEC, Help, this changelog, the OpenAPI descriptions, code
+  comments and test comments.
+- **Text the apps show**:
+  - the project editor's **Color** field;
+  - the **Canceled** status;
+  - **Show/Hide done and canceled (N)** in the sidebar, and a canceled
+    project's "(canceled)" suffix;
+  - "Download canceled.", "Not authorized to install packages",
+    "libsodium could not be initialized";
+  - "MIT license" in About.
+- **Unchanged**:
+  - the stored status value `cancelled`, in the database, the API enum and
+    the model, so data and clients are unaffected;
+  - code identifiers such as `cancelledMessage()`.
+- The project status tests now expect the new sidebar text.
+
+## 0.24.0 — 2026-11-24
+
+CLI: the rest of the project details fields (SPEC §7.10, §10). Stacked on
+0.23.0. Before this, these fields could only be set through the API or the
+desktop app.
+
+- `zproject-cli projects create|update` take:
+  - `--objectives`, `--scope`, `--out-of-scope` and `--success-criteria`,
+    whose values are Markdown;
+  - `--sponsor`;
+  - `--budget N|none` (a number >= 0);
+  - `--color #rrggbb|none` (the project's color in the sidebar and the
+    all-projects Milestones view).
+
+  `""` clears a text field, and `none` clears the budget or the color. Bad
+  numbers and colors are refused before anything is sent.
+- `projects show` lists sponsor, budget and color after the owner, and the
+  four text fields after the description, with multi-line values indented.
+- **Tests**: `projectDetailsText` in `tst_cli` covers create, a dry run,
+  setting, changing and clearing on update, `show`, bad budgets and colors,
+  and the options refused elsewhere.
+
+## 0.23.0 — 2026-11-24
+
+Project exports, PR 2 of 2: the desktop (SPEC §7.9, §8.1). Stacked on
+0.22.0.
+
+- **File → Export…** (Ctrl+Shift+E): one save dialog for MS Project XML,
+  OpenDocument spreadsheet, CSV, PDF or zproject JSON. A typed extension
+  wins; otherwise the chosen type's is added. The name starts as the
+  project's, in the folder used last.
+- **File → Export as PDF…** and **File → Print…** (Ctrl+P, landscape) use
+  one printout (`app/ProjectPrint`):
+  - a header with the project's dates, owner and status;
+  - the task table (WBS, task, duration, start, finish, %, predecessors);
+  - a Gantt fitted to the page width: day/week/month/quarter ticks,
+    weekends, today, progress bars, summary brackets, milestone diamonds
+    and deadline flags;
+  - pages with repeated headings and "Page n of m", always in print colors.
+- **Data**: the server's JSON export, so files and printouts include
+  dependencies and calendars. They are written on the client by the same
+  `core/Export` and saved atomically. Offline they come from the cache, which
+  has no links: a file export asks first, and a printout notes it under the
+  heading. `core` gains `exportDataFromJson`.
+- **Build**: the desktop links Qt PrintSupport, which is in Qt 6.4.
+- **Help**: *Exporting and printing* covers the menu, the printout and
+  offline use, and the shortcut table lists the new keys.
+- **Tests**: `tst_exportprint` (12):
+  - the printout: pagination, timescales, bars on white, one PDF page per
+    page, an empty project;
+  - file types from the extension or the filter;
+  - in the window against a real server: every file type with links, Export
+    as PDF, Print to a PDF printer and canceling, offline exports after
+    asking, and actions disabled with no project.
+
+  `tst_export` adds the JSON round trip.
+
+## 0.22.0 — 2026-11-24
+
+Project exports, PR 1 of 2: the server and the CLI (SPEC §7.9, §9.4, §10,
+§19; a post-lock change Stephen asked for on 2026-11-24, recorded in
+SPEC.md and decision 20: MSPDI export moves to phase 1 and ODS is added).
+Desktop Export…, Print… and PDF follow in 0.23.0.
+
+- **Formats** (`core/Export`, Qt Core only, deterministic):
+  - **MS Project XML (MSPDI)** for Microsoft Project, ProjectLibre and
+    GanttProject. It carries the outline, durations, dates, milestones,
+    manual and summary tasks, FS/SS/FF links with lag, constraints,
+    deadlines, % complete, actual dates, fixed cost, notes, and every
+    calendar used with its holidays.
+  - **OpenDocument spreadsheet (.ods)** with Tasks, Dependencies and
+    Project sheets. Numbers, dates and percentages are typed, and the header
+    row repeats on printed pages. `core/Zip` is a minimal zip writer for the
+    package.
+  - **CSV**: the task table (RFC 4180, UTF-8, CRLF). Predecessors are in
+    `3FS+2d` notation by WBS code, and formula-like text is guarded with a
+    leading `'`.
+  - **zproject JSON**: full fidelity, `schemaVersion` 1.
+- **API**: `GET /v1/projects/{id}/export?format=json|csv|ods|mspdi`
+  (`tasks:read`, the project allowlist applies). The file comes back as an
+  attachment named after the project, with `Cache-Control: no-store`.
+- **CLI**: `zproject-cli export PROJECT [--format F] [--out-file PATH |
+  --stdout]`. The format comes from the flag or PATH's extension. PATH is
+  written atomically. Without a PATH, a new file named after the project
+  goes in the current directory and never replaces an existing one. An
+  `.ods` isn't written to a terminal. Also fixed: a missing line break in
+  `--help` after `projects update`.
+- **Help**: a new *Exporting a project* section. The contents list now
+  includes the Gantt, Milestones, Activity and Editing a task sections,
+  which were missing from it.
+- **Untrusted text**: XML output drops characters XML 1.0 forbids. Broken
+  outlines (parent loops, missing parents, very deep trees) export without
+  recursion.
+- **Fuzzing**: a fourth harness, `fuzz_export`, which runs any snapshot
+  through every writer (each live task appears once, the XML is
+  well-formed, the JSON parses). It is in the CI Fuzz job.
+- **Tests**: `tst_export` (13: formats, file names, XML-safe text, outline
+  rows, broken input, CSV, the zip writer read back and inflated, ODS
+  content, MSPDI, JSON, determinism), `exportProject` in `tst_api` and
+  `tst_cli`.
+
+## 0.21.1 — 2026-11-23
+
+Linux: the running app now shows its icon on GNOME/Wayland. Call
+`setDesktopFileName("zproject")` so the Wayland app_id matches
+`zproject.desktop`. Without that, Qt 6.4 built the app_id as
+`ee.sbj.zproject` (reversed `organizationDomain` plus the binary name)
+and the shell could not find the already-installed hicolor icons.
+The smoke test checks the desktop file name; CI checks `Icon=` and
+`StartupWMClass` in the `.deb`.
 
 ## 0.21.0 — 2026-11-23
 
@@ -97,20 +231,20 @@ them when scheduling goes live in S5.
 
 ## 0.20.0 — 2026-11-23
 
-Project colours in the all-projects Milestones view (scheduling plan, side
+Project colors in the all-projects Milestones view (scheduling plan, side
 PR agreed 2026-11-23).
 
 - With **All projects** ticked, each milestone's diamond and its Project
-  cell take the project's colour (the `color` set in Edit Project Details).
+  cell take the project's color (the `color` set in Edit Project Details).
   A done milestone's diamond is hollow. Both are outlined in the theme's text
-  colour, so a pale colour still shows in Light, Dark and High contrast.
+  color, so a pale color still shows in Light, Dark and High contrast.
 - The project's name stays in its own column and in each row's accessible
-  description, so colour is never the only cue. Projects without a colour,
+  description, so color is never the only cue. Projects without a color,
   and the single-project view, keep the plain ◆ / ◇.
-- Help describes it. `tst_milestones` checks the colours (the swatch's
-  pixels), hollow done diamonds, no colour on one project or without a
-  project colour, and that the text stays. The screenshots now show two
-  coloured projects.
+- Help describes it. `tst_milestones` checks the colors (the swatch's
+  pixels), hollow done diamonds, no color on one project or without a
+  project color, and that the text stays. The screenshots now show two
+  colored projects.
 
 ## 0.19.0 — 2026-11-23
 
@@ -211,7 +345,7 @@ S4, and the scheduler in S2.
 - **`core/Holidays`**: US federal holidays for any year from 1971, computed
   in code (no network): fixed dates moved Saturday → Friday and Sunday →
   Monday, the Monday holidays, Thanksgiving, and Juneteenth from 2021,
-  labelled "(observed)" when moved. A year lists the holidays observed in
+  labeled "(observed)" when moved. A year lists the holidays observed in
   it, so 2027 has twelve (New Year's Day 2028 falls on 31 December 2027).
 - **Validation** for calendars and exceptions (name, hours per day, a work
   week with at least one working day, exception range and kind), for the
@@ -288,7 +422,7 @@ Desktop client plan, PR 9: the milestones view (plan §3.5; SPEC §7.1, §8.3,
   no date come last; the note under the list counts the late and undated
   ones.
 - **All projects**: one list of every project's milestones, with a Project
-  column. Done and cancelled projects are included only when the sidebar
+  column. Done and canceled projects are included only when the sidebar
   shows them.
 - **Jump to it**: Enter (or a double-click) opens the milestone in the
   outline, switching project if needed; Show in Gantt opens it on the
@@ -389,8 +523,8 @@ Selecting a task in the outline opens it for editing in the inspector.
   untouched the editor follows the server's copy.
 - **Edit → Task Details** (Alt + Enter) jumps to the editor.
 - **Icons**: each project in the sidebar has a folder icon with a dot in its
-  RAG colour (greyed when not active), and the menu actions use the same
-  set. They are drawn by the app in the theme's colours, so they look the
+  RAG color (grayed when not active), and the menu actions use the same
+  set. They are drawn by the app in the theme's colors, so they look the
   same on Linux (no dependence on the system icon theme) and macOS.
 - Read-only tokens and offline mode show the editor read-only, with the
   reason.
@@ -467,8 +601,8 @@ dialog (plan §4.4–4.5, §7.10, §8.1, §9.3). Also makes task `order`
 read-only in the API.
 
 - **Sidebar:** projects sorted active, then on hold (italic, "(on hold)");
-  done and cancelled are hidden behind "Show done and cancelled (N)".
-- **View → All Projects:** a table of Name, Status, RAG (letter and coloured
+  done and canceled are hidden behind "Show done and canceled (N)".
+- **View → All Projects:** a table of Name, Status, RAG (letter and colored
   dot, with an accessible name), Priority, Start, Target finish and Owner;
   activating a row opens that project's Details. View → Project Details goes
   back.
@@ -598,7 +732,7 @@ resources, ...) and the updater follow. The CLI and server behave as before.
   Actual Size, Sidebar, Inspector, Go to Projects) and Help menus. One window
   per user (`QLockFile` in the cache directory).
 - **Themes:** Light, Dark, High contrast and System, built zwriter's way (one
-  set of colour tokens, one application style sheet, forced Fusion) with the
+  set of color tokens, one application style sheet, forced Fusion) with the
   z-suite accent `#2fa8f0`. System follows `QStyleHints::colorScheme()` on Qt
   6.5+ and the platform palette on Qt 6.4. Every theme keeps text at ≥ 4.5:1
   (High contrast ≥ 7:1); a test checks the ratios.
@@ -695,7 +829,7 @@ every child done left the summary where it was (in one plan, children
   changes gets a new revision and its own change record, with the writer's
   token and request id, so history and `/v1/changes` show it. Dry runs list
   the summary updates too.
-- **Behaviour change:** setting `percentComplete`, `status`, `actualStart`
+- **Behavior change:** setting `percentComplete`, `status`, `actualStart`
   or `actualFinish` on a summary task is refused (400 validation, CLI exit
   3); `tasks done` on a summary now fails unless it is already done. A task
   whose last child is deleted or moved keeps its values and is editable again.
@@ -919,7 +1053,7 @@ Phase 1a, first part: the store (SPEC.md §5, §16).
 - `core/`: `Error`/`Result` (the API error codes of §9.3), `Project` and
   `Task` with validation (§5.2: milestone iff duration 0, ASAP/SNET/FNLT
   constraint dates, % complete and actuals, dates, priority, RAG, budget,
-  colour) and JSON with the API's field names.
+  color) and JSON with the API's field names.
 - `zprojectd --db FILE --migrate-only`; `--version` also prints the schema
   version.
 - Tests: `tst_model`, `tst_migrations` (each migration applied step by step,

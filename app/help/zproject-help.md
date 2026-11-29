@@ -10,6 +10,11 @@ can't be reached, and follows changes made elsewhere — another computer,
 - [Connecting](#connecting)
 - [The window](#the-window)
 - [The outline](#the-outline)
+- [The Gantt](#the-gantt)
+- [Milestones](#milestones)
+- [Activity](#activity)
+- [Editing a task](#editing-a-task)
+- [Exporting and printing](#exporting-and-printing)
 - [Offline](#offline)
 - [Appearance](#appearance)
 - [Preferences](#preferences)
@@ -48,9 +53,9 @@ or **Preferences → Change server or token…**.
   Find and Check for Updates. Hover a button for its name and shortcut.
   **View → Show Toolbar** hides or shows it; zproject remembers.
 - **Projects** (left) lists the projects your token can see. Each has a
-  folder icon with a dot in its RAG colour (green, amber, red); projects that
-  aren't active are greyed and named with their status.
-- The **centre** shows the selected project: its details, or its tasks in
+  folder icon with a dot in its RAG color (green, amber, red); projects that
+  aren't active are grayed and named with their status.
+- The **center** shows the selected project: its details, or its tasks in
   the outline (**View → Outline**), or its Gantt (**View → Gantt**). The
   resource views arrive in later versions.
 - The **Inspector** (right) shows the selected item's details; for a task
@@ -118,9 +123,9 @@ stored on each task and changes nothing.
 date: its WBS code, date, deadline, status, the summary it sits under, and
 how far away it is ("In 4 days", "Today", "6 days late"). Milestones with no
 date yet come last. Tick **All projects** to see every project's milestones
-in one list (done and cancelled projects only when the sidebar shows them).
+in one list (done and canceled projects only when the sidebar shows them).
 There, each milestone's diamond and its Project cell take the project's
-colour (set it in **Project → Edit Project Details…**); the project's name is
+color (set it in **Project → Edit Project Details…**); the project's name is
 always there too.
 
 - A milestone that is late, or dated after its deadline, is marked ⚠ and
@@ -174,6 +179,72 @@ field: keep yours or take theirs. **Revert** puts the task back as the
 server has it. Moving to another task, another project or quitting with
 unsaved changes asks first.
 
+## Exporting and printing
+
+Select a project, then use the **File** menu:
+
+- **Export…** (Ctrl + Shift + E) saves the project as a file. Pick the type
+  in the save dialog (or just type a name ending in `.xml`, `.ods`, `.csv`,
+  `.pdf` or `.json`). The name starts as the project's, in the folder you
+  used last.
+- **Export as PDF…** saves the printout below as a PDF.
+- **Print…** (Ctrl + P) prints it. The page is set to landscape; change the
+  printer, paper or pages in the print dialog. Choose **Print to File (PDF)**
+  there for a PDF too.
+
+The **printout** has, on every page, the project's name, dates, owner and
+status, then a table of the tasks (WBS, task, duration, start, finish, %
+complete and predecessors) with a Gantt chart beside it. The chart is scaled
+to fit the page across, in days, weeks, months or quarters as the project's
+length needs, with weekends shaded, a dashed line for today, bars with their
+progress, brackets for summaries, diamonds for milestones and a small flag
+for each deadline (red when the task finishes after it). Long projects run
+on over more pages; the headings repeat. It always prints in black on white,
+whatever theme you use.
+
+Files and printouts hold the project's live tasks (not deleted ones). They
+come from the server's copy, with dependencies and calendars. **Offline**,
+they come from the copy on this computer, which has no dependencies: a file
+export asks first, and a printout says so under its heading.
+
+The file types:
+
+| Format | File | Opens in | What's in it |
+| --- | --- | --- | --- |
+| MS Project XML | `.xml` | Microsoft Project, ProjectLibre, GanttProject | The outline, durations, dates, milestones, links with lag, constraints, deadlines, % complete, notes, and the calendars used with their holidays |
+| OpenDocument spreadsheet | `.ods` | LibreOffice Calc, Excel, Google Sheets, Numbers | Three sheets: **Tasks**, **Dependencies** and **Project** (the details page). Dates, numbers and percentages are real values you can sort and sum |
+| CSV | `.csv` | Any spreadsheet or script | The **Tasks** sheet as plain text (UTF-8, comma-separated, one header row) |
+| zproject JSON | `.json` | zproject, scripts | Everything, exactly as stored: the project, tasks, dependencies and calendars. Use it for a full copy |
+
+Things to know:
+
+- **Columns.** Tasks are in outline order with their WBS code and level.
+  Summary rows have the type *summary*; their dates span their subtasks and
+  their duration is left blank. Predecessors are written as MS Project writes
+  them, by WBS code: `1.2SS+2d` means "starts with 1.2, plus two working
+  days".
+- **Text that looks like a formula.** In the CSV, a title or note that starts
+  with `=`, `+`, `-` or `@` gets a leading `'`, so a spreadsheet shows it as
+  text instead of running it. The `.ods` file stores text as text and needs
+  no `'`.
+- **Priority in MS Project.** P1 to P4 become priorities 800, 500, 300 and
+  100. Resources and assignments aren't exported yet.
+- **The file name** comes from the project's name, for example
+  `Office-move.ods`.
+
+To export from the command line, give the project's ID (`zproject-cli
+projects list` shows it); the file's extension picks the format:
+
+```
+zproject-cli export PROJECT-ID --out-file office-move.xml
+zproject-cli export PROJECT-ID --format ods
+zproject-cli export PROJECT-ID --format csv --stdout | head
+```
+
+Without `--out-file`, the file goes in the current folder, named after the
+project, and an existing file is never replaced. The command line has no
+PDF; use **Export as PDF…** here.
+
 ## Offline
 
 When the server can't be reached, a banner says **Offline — showing data
@@ -188,7 +259,7 @@ server speaking another API version is shown the same way.
 ## Appearance
 
 **View → Theme** chooses Light, Dark, High contrast, or System (follow the
-operating system). The accent colour is zproject blue, as in zterminal and
+operating system). The accent color is zproject blue, as in zterminal and
 zwriter.
 
 **View → Zoom In / Zoom Out / Actual Size** (Ctrl + = , Ctrl + − , Ctrl + 0;
@@ -245,6 +316,7 @@ the server machine.
 | Show or hide the inspector | Ctrl + I |
 | Go to the project list | Ctrl + Shift + P |
 | New project / edit project details | Ctrl + N / Ctrl + E |
+| Export the project / print it | Ctrl + Shift + E / Ctrl + P |
 | Insert task (outline) | Ins or Enter |
 | Indent / outdent (outline) | Tab / Shift + Tab |
 | Move task up / down (outline) | Alt + ↑ / Alt + ↓ |
