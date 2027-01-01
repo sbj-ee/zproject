@@ -97,3 +97,10 @@ if(ZPROJECT_BUILD_GUI)
   # The signed in-app updater (SPEC.md §21) against a mock release feed.
   zproject_add_test(tst_update zproject_app_lib zproject_test_mock PkgConfig::SODIUM)
 endif()
+
+# Mocked macOS tools: this runs on Linux and macOS without Apple secrets.
+find_package(Python3 COMPONENTS Interpreter)
+if(Python3_Interpreter_FOUND)
+  add_test(NAME macos_bundle_check
+    COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/test-macos-bundle.py")
+endif()

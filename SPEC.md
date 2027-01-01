@@ -1,6 +1,6 @@
 # zproject — Project specification
 
-This specification describes zproject **0.25.0**, the version in `CMakeLists.txt`
+This specification describes zproject **0.25.1**, the version in `CMakeLists.txt`
 (`scripts/check-version.sh` keeps the two in step).
 
 **Status: Approved / locked 2026-11-20** (Stephen: "go with the recs",
@@ -1361,13 +1361,18 @@ color alone.
   (server, for Pop!_OS 24.04 / Ubuntu 24.04 noble amd64, depends on the distro
   `libqt6core6`/`libqt6network6` 6.4; systemd unit, backup timer, `zproject`
   user created in `postinst`), `zproject-<ver>-Darwin.dmg` (desktop + CLI, Apple Silicon,
-  ad-hoc signed like ztodo), `SHA256SUMS`, `SHA256SUMS.minisig`.
+  Developer ID signed and notarized by Apple), `SHA256SUMS`, `SHA256SUMS.minisig`.
 - macOS bundle id `ee.sbj.zproject`.
 - Signing: minisign key ID `32960BBA77B36F1F` (shared with zterminal and
   ztodo); trusted comment `zproject vX.Y.Z SHA256SUMS`; public key compiled
   into `core/UpdateSigningKey.cpp`. CI secrets (names only)
   `MINISIGN_SECRET_KEY`, `MINISIGN_PASSWORD` in the protected `release`
   environment, approved only by sbj-ee. SLSA build provenance attestations.
+- macOS signing: six repository-level secrets (`MACOS_CERT_P12_BASE64`, `MACOS_CERT_PASSWORD`, `APPLE_TEAM_ID`, `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_P8_BASE64`) are
+  required for every release. If any is missing, the release fails before
+  publishing. The app, bundled CLI and DMG are signed inside-out with the
+  hardened runtime and no additional entitlements, then notarized and stapled.
+  PR and main-branch CI builds remain ad-hoc signed.
 - Release procedure as zterminal: merged PRs already bumped the version and
   dated the CHANGELOG; tag `vX.Y.Z` after merge; build jobs on Linux
   (ubuntu-24.04) and macOS; publish job waits for sbj-ee's approval, combines

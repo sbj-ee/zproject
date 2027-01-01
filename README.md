@@ -1,6 +1,6 @@
 # zproject
 
-**0.25.0**
+**0.25.1**
 
 Current release: **0.21.1**
 
@@ -146,7 +146,7 @@ request asks for more (`scopes: ["write"]`, `expiresInDays` up to 90,
 
 Each release has `zproject_<v>_amd64.deb` (desktop app and `zproject-cli`,
 Ubuntu/Pop!_OS 24.04), `zprojectd_<v>_amd64.deb` (server),
-`zproject-<v>-Darwin.dmg` (macOS on Apple Silicon, ad-hoc signed),
+`zproject-<v>-Darwin.dmg` (macOS on Apple Silicon, Developer ID signed and notarized),
 `SHA256SUMS`, and `SHA256SUMS.minisig`. Before installing, check them:
 
 ```sh
@@ -160,7 +160,10 @@ and [docs/RELEASING.md](docs/RELEASING.md).
 
 - Linux: `sudo apt install ./zproject_<v>_amd64.deb` (and `./zprojectd_<v>_amd64.deb` on the server).
 - macOS: open the `.dmg` and drag `zproject.app` to Applications. The app is
-  ad-hoc signed, not notarized, so the first launch needs right-click → Open.
+  signed with an Apple Developer ID certificate and notarized by Apple, and
+  the notarization ticket is stapled, so it opens normally without an internet
+  connection. Older releases and local builds are ad-hoc signed; for those,
+  the first launch needs right-click → Open.
   To put the CLI on your `PATH`, run
   `ln -s /Applications/zproject.app/Contents/MacOS/zproject-cli /usr/local/bin/zproject-cli`.
 
@@ -255,6 +258,68 @@ mismatch stops the build. The zip is cached in `~/.cache/zproject` (or
 offline. For a build with no network: put the zip in the cache, or pass
 `-DSQLITE_SOURCE_DIR=<dir>` with an extracted `sqlite3.c`/`sqlite3.h` (each is
 still hash-checked); `-DZPROJECT_SQLITE_OFFLINE=ON` forbids the download.
+
+## Apple Developer ID signing (maintainers)
+
+Every release must be Developer ID signed and notarized. Before tagging a
+release, add all six secrets below under **Settings > Secrets and variables >
+Actions > Repository secrets** in sbj-ee/zproject. They are repository secrets
+only; do not add them to the GitHub `release` environment. That environment
+remains unchanged and holds only the minisign secrets.
+
+If any Apple secret is missing, the macOS release job fails before building
+and prints an error naming each missing secret. Nothing is published. A
+signing, notarization, stapling, or Gatekeeper check failure also fails the
+release. Pull request and main-branch CI do not need these secrets: they run
+a separate workflow and build an ad-hoc signed DMG. Local builds are also
+ad-hoc signed.
+
+| Secret | Format |
+| --- | --- |
+| `MACOS_CERT_P12_BASE64` | Base64 of a Developer ID Application certificate and its private key, exported as a `.p12` file |
+| `MACOS_CERT_PASSWORD` | The password chosen when exporting that `.p12` file |
+| `APPLE_TEAM_ID` | The 10-character Apple Developer Team ID |
+| `ASC_KEY_ID` | The App Store Connect API key ID |
+| `ASC_ISSUER_ID` | The App Store Connect issuer ID (a UUID) |
+| `ASC_KEY_P8_BASE64` | Base64 of the downloaded `AuthKey_XXXX.p8` file |
+
+To create them:
+
+1. In the Apple Developer account, create a **Developer ID Application**
+   certificate if you do not already have one, and install it in the login
+   keychain.
+2. In Keychain Access, open **login**, select **My Certificates**, expand the
+   Developer ID Application certificate so its private key is included, and
+   export it as a `.p12` file with a password. That password is
+   `MACOS_CERT_PASSWORD`.
+3. Encode the `.p12` file and copy the result:
+
+   ```sh
+   base64 -i cert.p12 | pbcopy
+   ```
+
+   Save it as `MACOS_CERT_P12_BASE64`.
+4. The Team ID is shown under Membership details in the Apple Developer
+   account. Save it as `APPLE_TEAM_ID`.
+5. In App Store Connect, open **Users and Access > Integrations > App Store
+   Connect API**, and create a key with the **Developer** role. Download the
+   `AuthKey_XXXX.p8` file. Apple lets you download it only once. The key ID is
+   `ASC_KEY_ID`, and the issuer ID on that page is `ASC_ISSUER_ID`.
+6. Encode the `.p8` file and save it as `ASC_KEY_P8_BASE64`:
+
+   ```sh
+   base64 -i AuthKey_XXXX.p8 | pbcopy
+   ```
+
+No additional entitlements are used. The workflow imports the certificate
+into a temporary keychain and signs the bundled libraries, Qt plugins,
+frameworks, the bundled CLI, and the app inside-out with the hardened runtime.
+It then notarizes and staples the app, and rebuilds, signs, notarizes, and
+staples the DMG. It checks the result with `codesign`, `stapler`, and `spctl` before
+publishing. It deletes the temporary keychain and the decoded key files
+whether the job succeeds or fails. The minisign signature on `SHA256SUMS` is
+unchanged, and the checksums are computed after stapling, so they match the
+published DMG.
 
 ## Version bumps
 

@@ -24,7 +24,7 @@ Scratch files go in `~/agent-work/zproject-X.Y.Z/`.
 |---|---|
 | `zprojectd_X.Y.Z_amd64.deb` | `/usr/bin/zprojectd`, `/etc/zproject/zprojectd.conf` (conffile), `zprojectd.service`, `zprojectd-backup.service`, `zprojectd-backup.timer` |
 | `zproject_X.Y.Z_amd64.deb` | `/usr/bin/zproject` (the desktop app), `/usr/bin/zproject-cli`, desktop file, icons |
-| `zproject-X.Y.Z-Darwin.dmg` | `zproject.app` with `Contents/MacOS/zproject-cli`; ad-hoc signed, not notarized |
+| `zproject-X.Y.Z-Darwin.dmg` | `zproject.app` with `Contents/MacOS/zproject-cli`; Developer ID signed and notarized |
 | `SHA256SUMS`, `SHA256SUMS.minisig` | checksums, and their minisign signature |
 
 The `zprojectd` package:
@@ -213,8 +213,10 @@ cp -R "/Volumes/zproject X.Y.Z/zproject.app" /Applications/
 hdiutil detach "/Volumes/zproject X.Y.Z"
 ```
 
-The app is ad-hoc signed and not notarized. On the first launch, right-click
-`zproject.app` in Finder, choose **Open**, then **Open** again. Then link the
+The released app is signed with an Apple Developer ID certificate and
+notarized by Apple, so it opens normally. For an older release or a local
+build, which is ad-hoc signed, right-click the app in Finder on the first
+launch, choose **Open**, then **Open** again. Then link the
 CLI (`/usr/local/bin` is usually user-writable on Apple Silicon; otherwise use
 `~/bin`):
 

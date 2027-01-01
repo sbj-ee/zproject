@@ -37,6 +37,9 @@ jobs:
       - name: Check version drift
         run: scripts/check-version.sh
 
+      - name: Test macOS bundle and signing-secret checks (mocked, no secrets)
+        run: python3 tests/test-macos-bundle.py
+
   # Every PR bumps the version (SPEC.md §22): its CMakeLists.txt version must
   # be greater than the base branch's. Pull requests only; Dependabot's PRs
   # are exempt.
