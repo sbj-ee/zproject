@@ -5,6 +5,11 @@
    `CHANGELOG.md` entry and updates the version lines in `README.md`,
    `SPEC.md` and `api/openapi.yaml` (`info.version`, then
    `scripts/openapi-json.py`), so change nothing else.
+   Also confirm that the six Apple repository secrets described in
+   [Apple Developer ID signing](../README.md#apple-developer-id-signing-maintainers)
+   are set. The macOS app and DMG are Developer ID signed and notarized before
+   checksums are computed. Without all six secrets, the macOS release job
+   fails and nothing is published.
 2. Merge to `main`, then tag and push: `git tag vX.Y.Z && git push origin vX.Y.Z`.
 3. `.github/workflows/release.yml` runs `scripts/check-version.sh --tag`. It
    then builds and tests on Ubuntu 24.04 and macOS 15 and packages

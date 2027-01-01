@@ -7,6 +7,15 @@ documentation, minor for features) and adds an entry here. A PR dates its own
 heading. Releases are tagged `vX.Y.Z` and minisign-signed (SPEC.md §20,
 [docs/RELEASING.md](docs/RELEASING.md)). The first release is v0.4.0.
 
+## 0.25.1 — 2026-12-31
+
+- **macOS releases**: the Apple Silicon DMG, the app and the bundled
+  `zproject-cli` are signed with Apple Developer ID and the hardened runtime,
+  and sent to Apple for notarization; the workflow then staples the tickets. A release fails if any of the six
+  required Apple repository secrets is missing. The bundle check accepts the
+  stapled notarization ticket only as a regular file. Minisign signing and
+  the updater are unchanged.
+
 ## 0.25.0 — 2026-11-29
 
 Scheduling plan, PR S5: scheduling live on the server (plan §2.2, §2.3, §3;

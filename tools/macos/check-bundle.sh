@@ -50,6 +50,26 @@ if ! find "$app/Contents/PlugIns/tls" -name '*.dylib' 2>/dev/null | grep -q .; t
   echo "MISSING Contents/PlugIns/tls/*.dylib (no TLS backend: https:// would fail)"
   hits=$((hits + 1))
 fi
+# The signature directory and stapled notarization ticket are optional here
+# (local and CI builds are ad-hoc and not stapled), but when present they must
+# have the expected types.
+if [[ -e "$app/Contents/CodeResources" || -L "$app/Contents/CodeResources" ]]; then
+  if [[ ! -f "$app/Contents/CodeResources" || -L "$app/Contents/CodeResources" ]]; then
+    echo "BAD Contents/CodeResources: must be a regular file"
+    hits=$((hits + 1))
+  fi
+fi
+if [[ -e "$app/Contents/_CodeSignature" || -L "$app/Contents/_CodeSignature" ]]; then
+  sig_dir="$app/Contents/_CodeSignature"
+  if [[ ! -d "$sig_dir" || -L "$sig_dir" ]]; then
+    echo "BAD Contents/_CodeSignature: must be a directory"
+    hits=$((hits + 1))
+  elif [[ ! -f "$sig_dir/CodeResources" || -L "$sig_dir/CodeResources" ]]; then
+    echo "BAD Contents/_CodeSignature/CodeResources: must be a regular file"
+    hits=$((hits + 1))
+  fi
+fi
+
 # Code-signing identity consistency: every nested Mach-O must share the main
 # binary's TeamIdentifier and Signature kind. Mismatches cause the dyld
 # "different Team IDs" launch crash (Hardened Runtime library validation).
