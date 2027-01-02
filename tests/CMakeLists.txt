@@ -96,6 +96,7 @@ if(ZPROJECT_BUILD_GUI)
   target_compile_definitions(tst_gantt PRIVATE ZPROJECT_TEST_VERSION="${PROJECT_VERSION}")
   # The signed in-app updater (SPEC.md §21) against a mock release feed.
   zproject_add_test(tst_update zproject_app_lib zproject_test_mock PkgConfig::SODIUM)
+  zproject_add_test(tst_mac_update zproject_app_lib)
 endif()
 
 # Mocked macOS tools: this runs on Linux and macOS without Apple secrets.

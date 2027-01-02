@@ -29,6 +29,7 @@
 #include "app/Update.hpp"
 #include "app/UpdateChecker.hpp"
 #include "app/UpdateDialog.hpp"
+#include "app/MacUpdate.hpp"
 #include "app/UpdateManager.hpp"
 #include "core/UpdateSigningKey.hpp"
 
@@ -570,6 +571,108 @@ class TestUpdate : public QObject {
       QVERIFY(QFile::remove(keptDir.filePath(name)));
     }
     QVERIFY(QDir().rmdir(keptDir.absolutePath()));
+  }
+
+
+  void macInstallFlow_data() {
+    QTest::addColumn<QString>("scenario");
+    for (const char* name : {"later", "restart", "translocated", "mount-error", "wrong-app"}) {
+      QTest::newRow(name) << QString::fromLatin1(name);
+    }
+  }
+
+  void macInstallFlow() {
+    QFETCH(QString, scenario);
+    auto m = manager(PackagePlatform::MacOS);
+    QStringList opened;
+    m->setOpenUrlHandler([&opened](const QUrl& url) { opened << url.toLocalFile(); });
+    QTemporaryDir temp;
+    const QString base = QFileInfo(temp.path()).canonicalFilePath();
+    const QString installed = base + (scenario == "translocated" ? QStringLiteral("/AppTranslocation/id/d/zproject.app")
+                                                                 : QStringLiteral("/Applications/zproject.app"));
+    const auto write = [](const QString& path, const QByteArray& data) {
+      QDir().mkpath(QFileInfo(path).absolutePath());
+      QFile f(path);
+      if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate) || f.write(data) != data.size()) {
+        qFatal("couldn't write test file");
+      }
+    };
+    const auto read = [](const QString& path) {
+      QFile f(path);
+      return f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray();
+    };
+    const auto makeApp = [write](const QString& app, const QString& version, const QString& id) {
+      const QJsonObject o{{"CFBundleIdentifier", id},
+                          {"CFBundleShortVersionString", version},
+                          {"CFBundleExecutable", "zproject"}};
+      write(app + "/Contents/Info.plist", QJsonDocument(o).toJson());
+      write(app + "/Contents/MacOS/zproject", "#!/bin/sh\nexit 0\n");
+      QFile::setPermissions(app + "/Contents/MacOS/zproject",
+                            QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner);
+    };
+    const QString id = QLatin1String(macupdate::kBundleId);
+    makeApp(installed, "0.8.0", id);
+    m->setMacInstallerForTests(true, installed, [scenario, id, makeApp, read](const macupdate::Command& c) {
+      macupdate::Output o;
+      o.ok = true;
+      if (c.program == "/usr/bin/plutil") {
+        o.out = read(c.arguments.last());
+      } else if (c.program == "/usr/bin/hdiutil" && c.arguments.value(0) == "attach") {
+        if (scenario == "mount-error") {
+          o.ok = false;
+          o.error = QStringLiteral("synthetic mount failure");
+          return o;
+        }
+        const QString mnt = c.arguments.value(c.arguments.indexOf("-mountpoint") + 1);
+        makeApp(mnt + "/zproject.app", "0.9.0",
+                scenario == "wrong-app" ? QStringLiteral("com.example.other") : id);
+      } else if (c.program == "/usr/bin/ditto") {
+        makeApp(c.arguments.value(1), "0.9.0", id);
+      }
+      return o;
+    });
+
+    UpdateDialog* d = checkAndDownload(*m);
+    QVERIFY(d);
+    QCOMPARE(d->state(), UpdateDialog::State::Verified);
+    QVERIFY(requested(feed_.dmgName()));
+    QVERIFY(!requested(feed_.debName()));
+    QVERIFY(!requested(feed_.serverDebName()));
+    QSignalSpy done(m.get(), &UpdateManager::installFinished);
+    QTest::mouseClick(button(d, "updatePrimary"), Qt::LeftButton);  // Install
+    QTRY_COMPARE_WITH_TIMEOUT(done.count(), 1, 10000);
+    const auto args = done.first();
+
+    if (scenario == "later" || scenario == "restart") {
+      QVERIFY2(args.at(0).toBool(), qPrintable(args.at(1).toString()));
+      QVERIFY(opened.isEmpty());
+      QVERIFY(read(installed + "/Contents/Info.plist").contains("0.9.0"));
+      QCOMPARE(d->state(), UpdateDialog::State::Installed);
+      QCOMPARE(button(d, "updatePrimary")->text(), tr("&Restart Now"));
+      QCOMPARE(button(d, "updateLater")->text(), tr("&Later"));
+      if (scenario == "restart") {
+        bool restarted = false;
+        m->setRestartHandlerForTests([&restarted] { restarted = true; });
+        QTest::mouseClick(button(d, "updatePrimary"), Qt::LeftButton);
+        QVERIFY(restarted);
+        QVERIFY(m->restartRequested());
+        QCOMPARE(m->macUpdatedBundle(), installed);
+      } else {
+        QTest::mouseClick(button(d, "updateLater"), Qt::LeftButton);
+        QVERIFY(!m->restartRequested());
+      }
+      QVERIFY(macupdate::recover(installed, "0.9.0").removed);
+    } else {
+      QVERIFY2(args.at(0).toBool(), qPrintable(args.at(1).toString()));
+      QCOMPARE(opened.size(), 1);
+      QVERIFY(QFileInfo::exists(opened.first()));
+      QVERIFY(detailText(d).contains(QStringLiteral("drag zproject.app to Applications")));
+      QVERIFY(read(installed + "/Contents/Info.plist").contains("0.8.0"));
+      QVERIFY(m->macUpdatedBundle().isEmpty());
+    }
+    for (const QString& path : opened) {
+      if (!path.isEmpty()) QDir(QFileInfo(path).absolutePath()).removeRecursively();
+    }
   }
 
   void macDiskImage() {

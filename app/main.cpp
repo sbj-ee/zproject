@@ -14,6 +14,9 @@
 #include "app/SingleInstance.hpp"
 #include "app/SmokeTest.hpp"
 #include "app/UpdateManager.hpp"
+#if defined(Q_OS_MACOS)
+#include "app/MacUpdate.hpp"
+#endif
 #include "core/Version.hpp"
 
 int main(int argc, char* argv[]) {
@@ -69,6 +72,14 @@ int main(int argc, char* argv[]) {
     return 1;
   }
 
+#if defined(Q_OS_MACOS)
+  // Remove the previous copy kept by an in-place update once the event loop runs.
+  QTimer::singleShot(0, &app, [] {
+    zproject::app::macupdate::recover(
+        zproject::app::macupdate::bundleOf(QCoreApplication::applicationFilePath()), zproject::appVersion());
+  });
+#endif
+
   zproject::app::MainWindow window(std::move(options));
   window.show();
   if (window.needsSignIn()) {
@@ -82,5 +93,15 @@ int main(int argc, char* argv[]) {
     instance.release();
     QProcess::startDetached(QStringLiteral("/usr/bin/zproject"), {});
   }
+#if defined(Q_OS_MACOS)
+  // The updated bundle is started only after this process releases its lock.
+  if (rc == 0 && window.updater()->restartRequested() && !window.updater()->macUpdatedBundle().isEmpty()) {
+    instance.release();
+    QString error;
+    if (!window.updater()->relaunchMacUpdate(&error)) {
+      QTextStream(stderr) << error << '\n';
+    }
+  }
+#endif
   return rc;
 }

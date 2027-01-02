@@ -26,6 +26,7 @@ add_library(zproject_app_lib STATIC
   TaskActions.cpp TaskActions.hpp
   Theme.cpp Theme.hpp
   Minisign.cpp Minisign.hpp
+  MacUpdate.cpp MacUpdate.hpp
   Update.cpp Update.hpp
   UpdateChecker.cpp UpdateChecker.hpp
   UpdateDialog.cpp UpdateDialog.hpp
