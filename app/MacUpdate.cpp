@@ -265,7 +265,7 @@ Recovery recoverLocked(const QString &bundle, const QString &runningVersion, boo
     if (meta.isEmpty()) {
       // An interrupted update that never got as far as replacing the app.
       if (!exists(metadataPath(staging)) &&
-          entry.lastModified().secsTo(QDateTime::currentDateTime()) > 24 * 60 * 60) {
+          entry.lastModified().secsTo(QDateTime::currentDateTime()) > 24LL * 60 * 60) {
         if (QDir(staging).removeRecursively())
           result.removed = true;
       }
