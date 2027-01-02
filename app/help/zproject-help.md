@@ -297,8 +297,9 @@ When a new version is available:
 2. Only when both checks pass does **Install…** appear. If anything doesn't
    match, the download is deleted and nothing is installed.
 3. **Install…** on Linux runs `pkexec apt install` for the zproject desktop
-   package and asks for your password; on macOS it opens the disk image for
-   you to drag zproject.app to Applications. Then **Restart Now**.
+   package and asks for your password; on macOS it replaces zproject.app in
+   place. Then **Restart Now** or **Later**. If zproject can't replace itself,
+   it opens the disk image so you can drag zproject.app to Applications.
 
 **Later** closes the window; **Skip This Version** stops the daily check
 offering that version. The updater never installs anything on its own and

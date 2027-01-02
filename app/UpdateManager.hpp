@@ -9,11 +9,13 @@
 #include <functional>
 #include <memory>
 
+#include "app/MacUpdate.hpp"
 #include "app/Update.hpp"
 #include "app/UpdateChecker.hpp"
 #include "app/UpdateDialog.hpp"
 
 class QProcess;
+class QThread;
 class QWidget;
 
 namespace zproject::app {
@@ -66,6 +68,12 @@ class UpdateManager : public QObject {
   void setInstallerForTests(const QString& program, const QStringList& args);
   void setPackageNameReaderForTests(PackageNameReader reader) { nameReader_ = std::move(reader); }
   void setRestartHandlerForTests(std::function<void()> fn) { restartHandler_ = std::move(fn); }
+  // Tests: enable the macOS installer with a test bundle and command runner.
+  void setMacInstallerForTests(bool on, const QString& bundle = QString(), macupdate::Runner runner = {});
+  QString macUpdatedBundle() const { return macUpdatedBundle_; }
+  // After the event loop ends and the single-instance lock is released.
+  // Starts the updated bundle. On failure, restores the previous copy.
+  bool relaunchMacUpdate(QString* error = nullptr);
   void setOpenUrlHandler(std::function<void(const QUrl&)> h) { openUrl_ = std::move(h); }
 
  signals:
@@ -80,6 +88,10 @@ class UpdateManager : public QObject {
   void startDownload();
   void onDownloadFinished(bool ok, const QString& path, const QString& error);
   void install();
+  void runMacInstaller(const QString& staged);
+  void finishMacInstall(const macupdate::Result& result);
+  void openMacDiskImage(const QString& why);
+  void stopMacThread();
   void onInstallerFinished(int exitCode, bool crashed, const QString& output);
   // keepPackage: leave the verified package for a manual install (and say
   // where); otherwise it is deleted.
@@ -104,6 +116,12 @@ class UpdateManager : public QObject {
   bool manual_ = false;
   bool busy_ = false;
   bool restartRequested_ = false;
+  bool macForTests_ = false;
+  QString macBundleForTests_;
+  macupdate::Runner macRunnerForTests_;
+  QThread* macThread_ = nullptr;
+  std::shared_ptr<macupdate::Control> macControl_;
+  QString macUpdatedBundle_;
 };
 
 }  // namespace zproject::app

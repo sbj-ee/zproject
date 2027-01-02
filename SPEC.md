@@ -1,6 +1,6 @@
 # zproject — Project specification
 
-This specification describes zproject **0.25.1**, the version in `CMakeLists.txt`
+This specification describes zproject **0.25.2**, the version in `CMakeLists.txt`
 (`scripts/check-version.sh` keeps the two in step).
 
 **Status: Approved / locked 2026-11-20** (Stephen: "go with the recs",
@@ -1391,7 +1391,7 @@ Desktop app only, as zterminal and ztodo: optional daily check of
 only from that repo's release URLs, minisign verification against the
 compiled-in key and the trusted comment, SHA-256 match, then Linux
 `pkexec apt install` of the verified `.deb` (fallback: show the path for a
-manual `sudo apt install`) and macOS open-the-dmg. Install / Later / Skip this
+manual `sudo apt install`) and macOS in-place replacement of zproject.app (falling back to opening the disk image). Install / Later / Skip this
 version. Nothing installs unless verification passes. The desktop app also
 shows when the server is older or newer than itself.
 

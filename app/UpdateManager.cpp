@@ -6,8 +6,12 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QProcess>
+#include <QSysInfo>
+#include <QThread>
 #include <QUrl>
 #include <QWidget>
+
+#include <exception>
 
 namespace zproject::app {
 
@@ -35,11 +39,32 @@ UpdateManager::UpdateManager(Options options, QWidget* parent)
 }
 
 UpdateManager::~UpdateManager() {
+  stopMacThread();
   if (QProcess* p = installer_.data()) {
     p->disconnect(this);
     p->kill();
     p->waitForFinished(1000);
   }
+}
+
+
+void UpdateManager::stopMacThread() {
+  if (macThread_ == nullptr) return;
+  QThread* thread = macThread_;
+  macThread_ = nullptr;
+  if (macControl_) {
+    std::lock_guard<std::mutex> guard(macControl_->mutex);
+    macControl_->canceled = true;
+  }
+  disconnect(thread, nullptr, this, nullptr);
+  thread->wait();
+  delete thread;
+}
+
+void UpdateManager::setMacInstallerForTests(bool on, const QString& bundle, macupdate::Runner runner) {
+  macForTests_ = on;
+  macBundleForTests_ = bundle;
+  macRunnerForTests_ = std::move(runner);
 }
 
 void UpdateManager::setInstallerForTests(const QString& program, const QStringList& args) {
@@ -117,7 +142,7 @@ UpdateDialog* UpdateManager::ensureDialog() {
     connect(d, &QDialog::finished, this, [this] {
       // Closing the window abandons a download; a verified package is deleted.
       downloader_->cancel();
-      if (!installer_) {
+      if (!installer_ && macThread_ == nullptr) {
         downloadDir_.reset();
         packagePath_.clear();
       }
@@ -207,7 +232,7 @@ void UpdateManager::startDownload() {
 
 QString UpdateManager::howToInstall() const {
   if (options_.platform == PackagePlatform::MacOS) {
-    return tr("Install opens the disk image; drag zproject.app to Applications, then reopen zproject.");
+    return tr("Install replaces zproject.app in place and offers to restart.");
   }
   return tr("Install runs “pkexec apt install” for the zproject desktop package only; you'll be asked for your "
             "password. The zprojectd server package is not touched.");
@@ -272,15 +297,7 @@ void UpdateManager::install() {
       args = testArgs_;
       args << staged;
     } else {
-      if (!QDesktopServices::openUrl(QUrl::fromLocalFile(staged))) {
-        installFailed(tr("Couldn't open %1.").arg(staged));
-        return;
-      }
-      const QString text = tr("zproject %1 was downloaded and verified. The disk image is open: drag zproject.app "
-                              "to Applications, then quit and reopen zproject.")
-                               .arg(release_.tag);
-      if (UpdateDialog* d = dialog_.data()) d->showInstalled(text, false);
-      emit installFinished(true, text);
+      runMacInstaller(staged);
       return;
     }
   } else {
@@ -328,6 +345,123 @@ void UpdateManager::install() {
     if (e == QProcess::FailedToStart) onInstallerFinished(127, false, QString());
   });
   proc->start(program, args);  // argv list, no shell
+}
+
+
+void UpdateManager::openMacDiskImage(const QString& why) {
+  if (downloadDir_) downloadDir_->setAutoRemove(false);
+  installDir_.reset();
+  const QString dmg = packagePath_;
+  const QUrl url = QUrl::fromLocalFile(dmg);
+  bool opened = false;
+  if (!dmg.isEmpty()) {
+    if (openUrl_) {
+      openUrl_(url);
+      opened = true;
+    } else {
+      opened = QDesktopServices::openUrl(url);
+    }
+  }
+  if (!opened) {
+    installFailed(why.isEmpty() ? tr("Couldn't open %1.").arg(dmg) : why);
+    return;
+  }
+  const QString text = tr("zproject couldn't replace itself: %1\n\n").arg(why) +
+                       tr("zproject %1 was downloaded and verified. The disk image is open: drag zproject.app "
+                          "to Applications, then quit and reopen zproject.")
+                           .arg(release_.tag);
+  if (UpdateDialog* d = dialog_.data()) d->showInstalled(text, false);
+  emit installFinished(true, text);
+}
+
+void UpdateManager::runMacInstaller(const QString& staged) {
+  const QString bundle = macForTests_ ? macBundleForTests_
+                                      : macupdate::bundleOf(QCoreApplication::applicationFilePath());
+  if (const QString why = macupdate::whyNot(bundle); !why.isEmpty()) {
+    openMacDiskImage(why);
+    return;
+  }
+
+  macupdate::Request request;
+  request.dmg = staged;
+  request.sha256 = downloader_->verifiedSha256();
+  request.bundle = bundle;
+  request.releaseVersion = release_.versionString();
+  request.currentVersion = options_.currentVersion;
+  request.tempRoot = QDir::tempPath();
+  request.systemVersion = QSysInfo::productVersion();
+
+  if (UpdateDialog* d = dialog_.data()) {
+    d->showInstalling(tr("Installing %1…").arg(QFileInfo(packagePath_).fileName()));
+  }
+
+  struct Job {
+    macupdate::Result result;
+  };
+  auto job = std::make_shared<Job>();
+  macControl_ = std::make_shared<macupdate::Control>();
+  const auto control = macControl_;
+  const macupdate::Runner runner = macForTests_ ? macRunnerForTests_ : macupdate::Runner();
+  QThread* thread = QThread::create([job, request, runner, control] {
+    try {
+      job->result = macupdate::install(request, runner, {}, control);
+    } catch (const std::exception& e) {
+      job->result.error = QString::fromLocal8Bit(e.what());
+    } catch (...) {
+      job->result.error = QStringLiteral("The update stopped unexpectedly.");
+    }
+  });
+  macThread_ = thread;
+  connect(thread, &QThread::finished, this, [this, thread, job, bundle] {
+    thread->wait();
+    if (macThread_ == thread) macThread_ = nullptr;
+    thread->deleteLater();
+    macControl_.reset();
+    if (job->result.installed) macUpdatedBundle_ = bundle;
+    finishMacInstall(job->result);
+  });
+  thread->start();
+}
+
+void UpdateManager::finishMacInstall(const macupdate::Result& result) {
+  if (result.packageChanged) {
+    installDir_.reset();
+    installFailed(result.error + tr(" Nothing was installed."), false);
+    return;
+  }
+  if (!result.installed) {
+    openMacDiskImage(result.error);
+    return;
+  }
+  installDir_.reset();
+  const QString text = tr("zproject %1 was installed. Restart zproject to use it.").arg(release_.tag);
+  if (UpdateDialog* d = dialog_.data()) d->showInstalled(text, true);
+  emit installFinished(true, text);
+}
+
+bool UpdateManager::relaunchMacUpdate(QString* error) {
+  const QString bundle = macUpdatedBundle_;
+  if (bundle.isEmpty()) {
+    if (error) *error = tr("No updated zproject bundle is recorded.");
+    return false;
+  }
+  const macupdate::Output launched = macupdate::runCommand(macupdate::restartCommand(bundle));
+  if (launched.ok) {
+    downloadDir_.reset();
+    return true;
+  }
+  QString rollbackError;
+  const bool restored = macupdate::rollback(bundle, &rollbackError);
+  if (restored) {
+    macUpdatedBundle_.clear();
+    macupdate::runCommand(macupdate::restartCommand(bundle));
+    if (error) {
+      *error = tr("zproject was updated, but %1 couldn't be started. The previous version was restored.").arg(bundle);
+    }
+  } else if (error) {
+    *error = tr("zproject was updated, but %1 couldn't be started. %2").arg(bundle, rollbackError);
+  }
+  return false;
 }
 
 void UpdateManager::onInstallerFinished(int exitCode, bool crashed, const QString& output) {
