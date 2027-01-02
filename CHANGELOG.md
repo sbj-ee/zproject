@@ -7,6 +7,10 @@ documentation, minor for features) and adds an entry here. A PR dates its own
 heading. Releases are tagged `vX.Y.Z` and minisign-signed (SPEC.md §20,
 [docs/RELEASING.md](docs/RELEASING.md)). The first release is v0.4.0.
 
+## 0.25.2 — 2027-01-01
+
+- **macOS in-place updates.** After the disk image is downloaded and verified, the updater replaces the installed zproject.app and offers Restart Now or Later. The previous copy is kept until the new version starts, and is restored if the new version can't be started. If zproject can't replace itself, it opens the disk image for a drag-to-Applications install, as before. The Linux desktop package install and the zprojectd server package are unchanged.
+
 ## 0.25.1 — 2026-12-31
 
 - **macOS releases**: the Apple Silicon DMG, the app and the bundled
